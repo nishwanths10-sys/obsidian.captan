@@ -1,0 +1,742 @@
+Here’s the complete seven-level game. Save it as `obsidian-capstan.html` and open it in a browser.
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Obsidian Capstan — 2D HTML5 Canvas Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #0b0d12;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #game-wrapper {
+      position: relative;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 0 2px #2d3748;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      background: #111622;
+      cursor: crosshair;
+    }
+    #controls-bar {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: #94a3b8;
+      display: flex;
+      gap: 20px;
+    }
+    kbd {
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 0.8rem;
+      color: #38bdf8;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas" width="900" height="600"></canvas>
+  </div>
+  <div id="controls-bar">
+    <span><kbd>SPACE</kbd> / <kbd>Click</kbd> Ratchet Capstan</span>
+    <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or <kbd>Click Node</kbd> Switch Anchor (Lvl 2+)</span>
+    <span><kbd>B</kbd> Toggle Pawl Brake</span>
+    <span><kbd>R</kbd> Instant Restart</span>
+  </div>
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// --- GAME CONSTANTS & STATE ---
+const STATE = {
+  level: 1,
+  status: 'PLAYING', // PLAYING, LEVEL_CLEAR, VICTORY, GAME_OVER
+  failReason: '',
+  fogTimer: 45,
+  maxFogTime: 45,
+  brakeEngaged: false,
+  chainTension: 0, // 0 to 100
+  shakeTimer: 0
+};
+
+let barge = {};
+let capstans = [];
+let activeCapstanIndex = 0;
+let targetZone = {};
+let currentForce = { x: 0, y: 0, phase: 0 };
+let cleavagePlanes = [];
+let particles = [];
+let lastTime = 0;
+
+const LEVELS = [
+  {
+    name: 'CALM QUARRY',
+    fog: 40,
+    lateralCurrent: 38,
+    backflow: 16,
+    currentSpeed: 1.1,
+    pullStrength: 42,
+    target: { x: 450, y: 95, radius: 42 },
+    capstans: [[450, 70]],
+    hazards: []
+  },
+  {
+    name: 'CLEAVAGE RUN',
+    fog: 50,
+    lateralCurrent: 68,
+    backflow: 26,
+    currentSpeed: 1.7,
+    pullStrength: 48,
+    target: { x: 680, y: 95, radius: 40 },
+    capstans: [[220, 180], [450, 110], [720, 80]],
+    hazards: [
+      [240, 340, 180, 24, 2.0, 6.0],
+      [480, 240, 200, 24, 4.5, 6.5],
+      [350, 420, 160, 24, 0.5, 5.5]
+    ]
+  },
+  {
+    name: 'CROSSCURRENT',
+    fog: 46,
+    lateralCurrent: 78,
+    backflow: 30,
+    currentSpeed: 2.0,
+    pullStrength: 50,
+    target: { x: 175, y: 95, radius: 40 },
+    capstans: [[170, 135], [450, 110], [730, 150]],
+    hazards: [
+      [120, 330, 170, 24, 1.0, 5.4],
+      [350, 270, 200, 24, 3.0, 5.2],
+      [590, 350, 180, 24, 0.5, 5.0],
+      [330, 445, 210, 24, 2.0, 5.6]
+    ]
+  },
+  {
+    name: 'SHATTERFALL',
+    fog: 43,
+    lateralCurrent: 88,
+    backflow: 34,
+    currentSpeed: 2.3,
+    pullStrength: 52,
+    target: { x: 680, y: 95, radius: 38 },
+    capstans: [[150, 145], [430, 95], [745, 140]],
+    hazards: [
+      [100, 300, 190, 24, 0.5, 4.8],
+      [330, 225, 190, 24, 2.5, 4.7],
+      [570, 300, 210, 24, 1.0, 4.9],
+      [220, 420, 190, 24, 3.0, 5.0],
+      [510, 440, 190, 24, 0.0, 4.6]
+    ]
+  },
+  {
+    name: 'OBSIDIAN HEART',
+    fog: 40,
+    lateralCurrent: 96,
+    backflow: 38,
+    currentSpeed: 2.6,
+    pullStrength: 54,
+    target: { x: 450, y: 92, radius: 36 },
+    capstans: [[180, 150], [450, 80], [720, 150]],
+    hazards: [
+      [90, 280, 190, 24, 0.0, 4.5],
+      [300, 230, 190, 24, 2.0, 4.4],
+      [520, 265, 190, 24, 1.0, 4.3],
+      [170, 410, 190, 24, 2.5, 4.6],
+      [390, 390, 190, 24, 0.5, 4.2],
+      [600, 430, 190, 24, 1.5, 4.5]
+    ]
+  },
+  {
+    name: 'GLASS TIDAL LOCK',
+    fog: 37,
+    lateralCurrent: 104,
+    backflow: 42,
+    currentSpeed: 2.8,
+    pullStrength: 56,
+    target: { x: 175, y: 92, radius: 34 },
+    capstans: [[160, 135], [450, 95], [740, 135]],
+    hazards: [
+      [90, 320, 170, 22, 0.0, 4.2],
+      [300, 250, 180, 22, 1.3, 4.1],
+      [560, 320, 220, 22, 2.4, 4.2],
+      [230, 430, 200, 22, 0.8, 4.0],
+      [470, 440, 200, 22, 2.0, 4.1],
+      [680, 220, 140, 22, 0.3, 3.9],
+      [385, 350, 140, 22, 1.7, 4.0]
+    ]
+  },
+  {
+    name: 'THE FINAL HAUL',
+    fog: 34,
+    lateralCurrent: 112,
+    backflow: 46,
+    currentSpeed: 3.0,
+    pullStrength: 58,
+    target: { x: 680, y: 92, radius: 32 },
+    capstans: [[150, 130], [450, 80], [750, 130]],
+    hazards: [
+      [90, 300, 180, 22, 0.0, 3.9],
+      [310, 225, 180, 22, 1.2, 3.8],
+      [550, 285, 230, 22, 2.4, 3.9],
+      [170, 415, 200, 22, 0.7, 3.8],
+      [390, 390, 180, 22, 1.8, 3.7],
+      [610, 440, 180, 22, 2.8, 3.8],
+      [340, 315, 200, 22, 0.5, 3.6],
+      [100, 220, 150, 22, 2.1, 3.7]
+    ]
+  }
+];
+
+// --- LEVEL INITIALIZATION ---
+function initLevel(lvl) {
+  const config = LEVELS[lvl - 1];
+  if (!config) return;
+
+  STATE.level = lvl;
+  STATE.status = 'PLAYING';
+  STATE.failReason = '';
+  STATE.brakeEngaged = false;
+  STATE.chainTension = 10;
+  STATE.shakeTimer = 0;
+  particles = [];
+  cleavagePlanes = config.hazards.map(([x, y, w, h, timer, cycle]) => ({
+    x, y, w, h, timer, cycle, active: false
+  }));
+  currentForce = { x: 0, y: 0, phase: 0 };
+
+  // Barge starts at bottom quarry dock
+  barge = {
+    x: 450,
+    y: 520,
+    vx: 0,
+    vy: 0,
+    radius: 24,
+    angle: -Math.PI / 2,
+    hp: 100
+  };
+
+  STATE.maxFogTime = config.fog;
+  STATE.fogTimer = config.fog;
+  targetZone = { ...config.target };
+  capstans = config.capstans.map(([x, y], id) => ({
+    id, x, y, angle: 0, angularVel: 0, teeth: 8, shattered: false
+  }));
+  activeCapstanIndex = 0;
+}
+
+// --- PLAYER ACTIONS ---
+function ratchetCapstan() {
+  if (STATE.status !== 'PLAYING') return;
+
+  const cap = capstans[activeCapstanIndex];
+  if (!cap || cap.shattered) return;
+
+  // Release brake automatically when ratcheting forward
+  STATE.brakeEngaged = false;
+
+  // Calculate unit vector from barge to active capstan
+  const dx = cap.x - barge.x;
+  const dy = cap.y - barge.y;
+  const dist = Math.hypot(dx, dy);
+
+  if (dist > 10) {
+    const nx = dx / dist;
+    const ny = dy / dist;
+
+    // Apply ratchet haul impulse
+    const pullStrength = LEVELS[STATE.level - 1].pullStrength;
+    barge.vx += nx * pullStrength;
+    barge.vy += ny * pullStrength;
+
+    // Spin capstan wheel visually
+    cap.angularVel = 12;
+
+    // Increase chain tension; over-cranking risks snapping
+    STATE.chainTension = Math.min(100, STATE.chainTension + 22);
+    spawnSparks(cap.x, cap.y, '#38bdf8', 8);
+
+    if (STATE.chainTension >= 100) {
+      // Chain snap penalty: loses momentum and slips backward
+      STATE.chainTension = 0;
+      barge.vx *= -0.4;
+      barge.vy = Math.abs(barge.vy) + 35;
+      STATE.shakeTimer = 0.25;
+      spawnSparks(barge.x, barge.y, '#f43f5e', 18);
+    }
+  }
+}
+
+function switchCapstan(index) {
+  if (STATE.level < 2 || STATE.status !== 'PLAYING') return;
+  if (index >= 0 && index < capstans.length) {
+    activeCapstanIndex = index;
+    STATE.chainTension = Math.max(0, STATE.chainTension - 25);
+    spawnSparks(capstans[index].x, capstans[index].y, '#a855f7', 10);
+  }
+}
+
+function spawnSparks(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 40 + Math.random() * 110;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.35 + Math.random() * 0.25,
+      maxLife: 0.6,
+      color
+    });
+  }
+}
+
+// --- INPUT LISTENERS ---
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (STATE.status === 'LEVEL_CLEAR') {
+      initLevel(STATE.level + 1);
+    } else if (STATE.status === 'VICTORY' || STATE.status === 'GAME_OVER') {
+      initLevel(1);
+    } else {
+      ratchetCapstan();
+    }
+  } else if (e.key === '1') {
+    switchCapstan(0);
+  } else if (e.key === '2') {
+    switchCapstan(1);
+  } else if (e.key === '3') {
+    switchCapstan(2);
+  } else if (e.key.toLowerCase() === 'b') {
+    if (STATE.status === 'PLAYING') {
+      STATE.brakeEngaged = !STATE.brakeEngaged;
+    }
+  } else if (e.key.toLowerCase() === 'r') {
+    initLevel(STATE.level);
+  }
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  if (STATE.status === 'LEVEL_CLEAR') {
+    initLevel(STATE.level + 1);
+    return;
+  }
+  if (STATE.status === 'VICTORY' || STATE.status === 'GAME_OVER') {
+    initLevel(1);
+    return;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  // Check if user clicked on a capstan node to switch anchors
+  if (STATE.level >= 2) {
+    for (let i = 0; i < capstans.length; i++) {
+      if (Math.hypot(mx - capstans[i].x, my - capstans[i].y) < 35) {
+        switchCapstan(i);
+        return;
+      }
+    }
+  }
+
+  // Otherwise ratchet the active capstan
+  ratchetCapstan();
+});
+
+// --- PHYSICS & GAME LOOP ---
+function update(dt) {
+  if (STATE.shakeTimer > 0) STATE.shakeTimer -= dt;
+
+  // Update particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (STATE.status !== 'PLAYING') return;
+
+  // 1. Drifting Fog Timer
+  STATE.fogTimer -= dt;
+  if (STATE.fogTimer <= 0) {
+    STATE.fogTimer = 0;
+    STATE.status = 'GAME_OVER';
+    STATE.failReason = 'Drifting fog completely obscured the far-side beacons!';
+    return;
+  }
+
+  // 2. Shifting Volcanic Currents
+  const config = LEVELS[STATE.level - 1];
+  currentForce.phase += dt * config.currentSpeed;
+  currentForce.x = Math.sin(currentForce.phase) * config.lateralCurrent;
+  currentForce.y = config.backflow + Math.cos(currentForce.phase * 0.7) * 8;
+
+  // 3. Chain Tension Decay & Capstan Animation
+  STATE.chainTension = Math.max(0, STATE.chainTension - 28 * dt);
+  capstans.forEach(c => {
+    c.angle += c.angularVel * dt;
+    c.angularVel *= Math.pow(0.05, dt);
+  });
+
+  // 4. Apply Forces to Barge
+  if (STATE.brakeEngaged) {
+    // Pawl brake resists downstream slip but still allows slight lateral drift
+    barge.vx += (currentForce.x * 0.35) * dt;
+    barge.vy *= Math.pow(0.02, dt);
+  } else {
+    barge.vx += currentForce.x * dt;
+    barge.vy += currentForce.y * dt;
+  }
+
+  // Water drag
+  const drag = Math.pow(0.28, dt);
+  barge.vx *= drag;
+  barge.vy *= drag;
+
+  barge.x += barge.vx * dt;
+  barge.y += barge.vy * dt;
+
+  // Point barge toward active capstan
+  const activeCap = capstans[activeCapstanIndex];
+  barge.angle = Math.atan2(activeCap.y - barge.y, activeCap.x - barge.x);
+
+  // Quarry wall boundaries
+  if (barge.x < 60) { barge.x = 60; barge.vx *= -0.5; }
+  if (barge.x > canvas.width - 60) { barge.x = canvas.width - 60; barge.vx *= -0.5; }
+  if (barge.y > canvas.height - 40) { barge.y = canvas.height - 40; barge.vy = 0; }
+
+  // 5. Shattering Cleavage Planes
+  if (cleavagePlanes.length > 0) {
+    cleavagePlanes.forEach(plane => {
+      plane.timer += dt;
+      if (plane.timer >= plane.cycle) {
+        plane.timer = 0;
+      }
+      // Active hazard window is the last 1.6 seconds of its cycle
+      const wasActive = plane.active;
+      plane.active = plane.timer > (plane.cycle - 1.6);
+
+      if (plane.active && !wasActive) {
+        STATE.shakeTimer = 0.2;
+        spawnSparks(plane.x + plane.w / 2, plane.y + plane.h / 2, '#f97316', 15);
+      }
+
+      // Check collision with barge when shattering
+      if (plane.active) {
+        const closestX = Math.max(plane.x, Math.min(barge.x, plane.x + plane.w));
+        const closestY = Math.max(plane.y, Math.min(barge.y, plane.y + plane.h));
+        const dist = Math.hypot(barge.x - closestX, barge.y - closestY);
+        if (dist < barge.radius) {
+          barge.hp -= 45 * dt;
+          STATE.shakeTimer = 0.15;
+          if (barge.hp <= 0) {
+            barge.hp = 0;
+            STATE.status = 'GAME_OVER';
+            STATE.failReason = 'Shattering obsidian cleavage planes ruptured the barge hull!';
+          }
+        }
+      }
+    });
+  }
+
+  // 6. Check Win Condition (Barge reaches target indicator)
+  const distToTarget = Math.hypot(barge.x - targetZone.x, barge.y - targetZone.y);
+  if (distToTarget < targetZone.radius) {
+    if (STATE.level === LEVELS.length) {
+      STATE.status = 'VICTORY';
+    } else {
+      STATE.status = 'LEVEL_CLEAR';
+    }
+  }
+}
+
+// --- RENDERING ---
+function draw() {
+  ctx.save();
+  if (STATE.shakeTimer > 0) {
+    ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+  }
+
+  // 1. Background Volcanic Quarry Water
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle animated current lines
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+  ctx.lineWidth = 2;
+  const timeOffset = (performance.now() * 0.05) % 60;
+  for (let y = 40; y < canvas.height; y += 60) {
+    ctx.beginPath();
+    for (let x = 50; x <= canvas.width - 50; x += 30) {
+      const waveY = y + timeOffset + Math.sin(x * 0.02 + currentForce.phase) * 6;
+      if (x === 50) ctx.moveTo(x, waveY);
+      else ctx.lineTo(x, waveY);
+    }
+    ctx.stroke();
+  }
+
+  // 2. Volcanic Glass Quarry Cliffs (Left & Right Borders)
+  ctx.fillStyle = '#1e1b2e';
+  ctx.fillRect(0, 0, 42, canvas.height);
+  ctx.fillRect(canvas.width - 42, 0, 42, canvas.height);
+  ctx.strokeStyle = '#6366f1';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(42, 0); ctx.lineTo(42, canvas.height);
+  ctx.moveTo(canvas.width - 42, 0); ctx.lineTo(canvas.width - 42, canvas.height);
+  ctx.stroke();
+
+  // 3. Target Dock Zone
+  const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.005);
+  ctx.beginPath();
+  ctx.arc(targetZone.x, targetZone.y, targetZone.radius, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(16, 185, 129, ${0.15 * pulse})`;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeStyle = '#10b981';
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#10b981';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('TARGET BERTH', targetZone.x, targetZone.y - targetZone.radius - 8);
+
+  // 4. Cleavage Planes
+  cleavagePlanes.forEach(plane => {
+    const warnRatio = plane.timer / (plane.cycle - 1.6);
+    if (plane.active) {
+      // Active shattering hazard
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.75)';
+      ctx.fillRect(plane.x, plane.y, plane.w, plane.h);
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plane.x, plane.y, plane.w, plane.h);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('SHATTERING CLEAVAGE!', plane.x + plane.w / 2, plane.y + 16);
+    } else {
+      // Telegraphing fracture line
+      ctx.fillStyle = `rgba(249, 115, 22, ${0.1 + warnRatio * 0.25})`;
+      ctx.fillRect(plane.x, plane.y, plane.w, plane.h);
+      ctx.strokeStyle = `rgba(251, 146, 60, ${0.3 + warnRatio * 0.7})`;
+      ctx.setLineDash([5, 5]);
+      ctx.strokeRect(plane.x, plane.y, plane.w, plane.h);
+      ctx.setLineDash([]);
+    }
+  });
+
+  // 5. Anchor Chains
+  capstans.forEach((cap, idx) => {
+    const isActive = idx === activeCapstanIndex;
+    ctx.beginPath();
+    ctx.moveTo(barge.x, barge.y);
+    if (isActive) {
+      ctx.lineTo(cap.x, cap.y);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = STATE.chainTension > 75 ? '#f43f5e' : '#38bdf8';
+    } else {
+      const midX = (barge.x + cap.x) / 2;
+      const midY = (barge.y + cap.y) / 2 + 35;
+      ctx.quadraticCurveTo(midX, midY, cap.x, cap.y);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    }
+    ctx.stroke();
+  });
+
+  // 6. Vitric-Edge Capstan Assemblies
+  capstans.forEach((cap, idx) => {
+    const isActive = idx === activeCapstanIndex;
+    ctx.save();
+    ctx.translate(cap.x, cap.y);
+
+    if (isActive) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.rotate(cap.angle);
+    ctx.fillStyle = isActive ? '#818cf8' : '#475569';
+    for (let t = 0; t < cap.teeth; t++) {
+      ctx.rotate((Math.PI * 2) / cap.teeth);
+      ctx.fillRect(-3, -20, 6, 8);
+    }
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fillStyle = isActive ? '#38bdf8' : '#1e293b';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.stroke();
+    ctx.restore();
+
+    if (STATE.level >= 2) {
+      ctx.fillStyle = isActive ? '#38bdf8' : '#94a3b8';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`[${idx + 1}]`, cap.x, cap.y - 28);
+    }
+  });
+
+  // 7. Heavy Quarry Barge
+  ctx.save();
+  ctx.translate(barge.x, barge.y);
+  ctx.rotate(barge.angle);
+
+  ctx.fillStyle = '#334155';
+  ctx.strokeStyle = STATE.brakeEngaged ? '#facc15' : '#94a3b8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(26, 0);
+  ctx.lineTo(10, 16);
+  ctx.lineTo(-22, 16);
+  ctx.lineTo(-22, -16);
+  ctx.lineTo(10, -16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#7c3aed';
+  ctx.fillRect(-14, -9, 20, 18);
+  ctx.restore();
+
+  // 8. Particles
+  particles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // 9. Drifting Fog Overlay
+  const fogProgress = 1 - (STATE.fogTimer / STATE.maxFogTime);
+  if (fogProgress > 0.15) {
+    const fogAlpha = Math.min(0.92, (fogProgress - 0.15) * 1.1);
+    const grad = ctx.createLinearGradient(0, 0, 0, 320);
+    grad.addColorStop(0, `rgba(203, 213, 225, ${fogAlpha})`);
+    grad.addColorStop(1, 'rgba(203, 213, 225, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, 320);
+  }
+
+  drawHUD();
+
+  if (STATE.status !== 'PLAYING') {
+    drawOverlay();
+  }
+
+  ctx.restore();
+}
+
+function drawHUD() {
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(50, 12, canvas.width - 100, 44);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(50, 12, canvas.width - 100, 44);
+
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText(`LEVEL ${STATE.level}: ${LEVELS[STATE.level - 1].name}`, 66, 39, 240);
+
+  ctx.fillStyle = STATE.fogTimer < 10 ? '#f43f5e' : '#e2e8f0';
+  ctx.fillText(`FOG VISIBILITY: ${STATE.fogTimer.toFixed(1)}s`, 320, 39);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('TENSION:', 510, 39);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(580, 26, 100, 16);
+  ctx.fillStyle = STATE.chainTension > 75 ? '#f43f5e' : '#38bdf8';
+  ctx.fillRect(580, 26, STATE.chainTension, 16);
+
+  const dir = currentForce.x > 5 ? '→' : currentForce.x < -5 ? '←' : '↓';
+  ctx.fillStyle = STATE.brakeEngaged ? '#facc15' : '#34d399';
+  ctx.fillText(STATE.brakeEngaged ? 'PAWL BRAKE: ON' : `CURRENT: ${dir}`, 705, 39);
+
+  if (STATE.level >= 2) {
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillText(`HULL: ${Math.ceil(barge.hp)}%`, 66, 75);
+  }
+}
+
+function drawOverlay() {
+  ctx.fillStyle = 'rgba(11, 13, 18, 0.82)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.textAlign = 'center';
+  let title = '';
+  let subtitle = '';
+  let prompt = '';
+  let color = '#38bdf8';
+
+  if (STATE.status === 'LEVEL_CLEAR') {
+    title = `LEVEL ${STATE.level} COMPLETE`;
+    subtitle = `Barge secured. ${LEVELS[STATE.level].name} awaits.`;
+    prompt = `Press SPACE or Click to start Level ${STATE.level + 1}`;
+    color = '#10b981';
+  } else if (STATE.status === 'VICTORY') {
+    title = 'QUARRY MASTERED — VICTORY!';
+    subtitle = `You survived all ${LEVELS.length} quarry stages.`;
+    prompt = 'Press SPACE or Click to play again from Level 1';
+    color = '#38bdf8';
+  } else {
+    title = 'HAUL FAILED';
+    subtitle = STATE.failReason;
+    prompt = 'Press R to retry this stage or SPACE to restart';
+    color = '#f43f5e';
+  }
+
+  ctx.fillStyle = color;
+  ctx.font = 'bold 36px sans-serif';
+  ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 40);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '18px sans-serif';
+  ctx.fillText(subtitle, canvas.width / 2, canvas.height / 2 + 5);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '15px sans-serif';
+  ctx.fillText(prompt, canvas.width / 2, canvas.height / 2 + 50);
+}
+
+function loop(timestamp) {
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// Start Game
+initLevel(1);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+``` 
