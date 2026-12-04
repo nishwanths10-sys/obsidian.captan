@@ -33,3 +33,4 @@ Game development progress - Version 4 🚀
 Game development progress - Version 5 🚀
 
 Game development progress - Version 6 🚀
+Game development progress - Version 7 🚀
