@@ -25,3 +25,4 @@ Nishwanth S
 
 ## Project Status
 Ongoing Development 🚀
+Game development progress - Version 2 🚀
