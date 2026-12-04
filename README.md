@@ -1,0 +1,27 @@
+# 🎮 Obsidian Capstan
+
+## About the Game
+Obsidian Capstan is a fun 2D browser game developed using HTML, CSS, and JavaScript.
+
+## Features
+- Simple game controls
+- Interactive gameplay
+- Attractive design
+- Fun gaming experience
+
+## Technologies Used
+- HTML
+- CSS
+- JavaScript
+
+## How to Play
+1. Open the game.
+2. Start playing.
+3. click space to move.
+4. Enjoy the game!
+
+## Developer
+Nishwanth S
+
+## Project Status
+Ongoing Development 🚀
