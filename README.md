@@ -34,5 +34,10 @@ Game development progress - Version 5 🚀
 
 Game development progress - Version 6 🚀
 Game development progress - Version 7 🚀
+Game development progress - Version 8 🚀
 
-/* Game styling - Version 8 */
+
+
+
+
+
