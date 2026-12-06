@@ -47,6 +47,48 @@
   </style>
 </head>
 <body>
+<div id="start-screen" style="
+position:fixed;
+inset:0;
+background:#0b0d12;
+color:#e2e8f0;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+z-index:9999;
+text-align:center;
+font-family:Arial,sans-serif;
+padding:20px;">
+
+<h1 style="color:#38bdf8;font-size:42px;">
+OBSIDIAN CAPSTAN
+</h1>
+
+<h2>Welcome, Player!</h2>
+
+<h3>HOW TO PLAY</h3>
+
+<p>SPACE / CLICK – Rotate Ratchet Capstan</p>
+<p>1, 2, 3 – Switch Anchor Nodes (Level 2+)</p>
+<p>B – Toggle Pawl Brake</p>
+<p>R – Restart Game</p>
+
+<p>Complete all levels and master the capstan!</p>
+
+<button id="start-button" style="
+background:#0284c7;
+color:white;
+padding:15px 45px;
+font-size:22px;
+border:none;
+border-radius:10px;
+cursor:pointer;
+margin-top:20px;">
+▶ START GAME
+</button>
+
+</div>  
   <div id="game-wrapper">
     <canvas id="gameCanvas" width="900" height="600"></canvas>
   </div>
@@ -732,9 +774,16 @@ function loop(timestamp) {
 }
 
 // Start Game - Version 3
+const startScreen = document.getElementById('start-screen');
+const startButton = document.getElementById('start-button');
 
-initLevel(1);
-requestAnimationFrame(loop);
+startButton.addEventListener('click', () => {
+    startScreen.style.display = 'none';
+    initLevel(1);
+    lastTime = 0;
+    requestAnimationFrame(loop);
+});
+
 </script>
 </body>
 </html>
